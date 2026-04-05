@@ -50,19 +50,83 @@ def step(msg):
     print(f"{'='*60}\n")
 
 
+def find_docker_desktop():
+    """Try to find the Docker Desktop executable."""
+    if IS_WINDOWS:
+        candidates = [
+            os.path.expandvars(r"%ProgramFiles%\Docker\Docker\Docker Desktop.exe"),
+            os.path.expandvars(r"%ProgramFiles(x86)%\Docker\Docker\Docker Desktop.exe"),
+            os.path.expandvars(r"%LOCALAPPDATA%\Docker\Docker Desktop.exe"),
+        ]
+    elif sys.platform == "darwin":
+        candidates = ["/Applications/Docker.app/Contents/MacOS/Docker"]
+    else:
+        candidates = ["/usr/bin/dockerd"]
+
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def start_docker_desktop():
+    """Attempt to launch Docker Desktop and wait for it to be ready."""
+    exe = find_docker_desktop()
+    if not exe:
+        return False
+
+    print(f"  Launching Docker Desktop...")
+    if IS_WINDOWS:
+        subprocess.Popen([exe], creationflags=subprocess.DETACHED_PROCESS)
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", "-a", "Docker"])
+    else:
+        subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    print("  Waiting for Docker to be ready (this may take up to 60 seconds)...", end="", flush=True)
+    for _ in range(60):
+        time.sleep(2)
+        check = subprocess.run("docker info", shell=True, capture_output=True)
+        if check.returncode == 0:
+            print(" ready.")
+            return True
+        print(".", end="", flush=True)
+
+    print("\n  [ERROR] Docker Desktop did not start in time.")
+    return False
+
+
 def check_prerequisites():
     step("Checking prerequisites")
 
     # Python
     print(f"  Python: {sys.version.split()[0]}")
 
-    # Docker
+    # Docker - check if installed
+    docker_check = subprocess.run("docker --version", shell=True, capture_output=True)
+    if docker_check.returncode != 0:
+        print("  [ERROR] Docker is not installed.")
+        if IS_WINDOWS:
+            print("  Download Docker Desktop from: https://docs.docker.com/desktop/install/windows-install/")
+        elif sys.platform == "darwin":
+            print("  Download Docker Desktop from: https://docs.docker.com/desktop/install/mac-install/")
+        else:
+            print("  Install Docker: https://docs.docker.com/engine/install/")
+        print("  Install Docker, restart your machine, then run this script again.")
+        sys.exit(1)
+
+    # Docker - check if running
     result = subprocess.run("docker info", shell=True, capture_output=True)
     if result.returncode != 0:
-        print("  [ERROR] Docker is not running.")
-        print("  Please start Docker Desktop and run this script again.")
-        sys.exit(1)
-    print("  Docker: running")
+        print("  Docker is installed but not running.")
+        if start_docker_desktop():
+            print("  Docker: running")
+        else:
+            print("  [ERROR] Could not start Docker Desktop automatically.")
+            print("  Please start Docker Desktop manually and run this script again.")
+            sys.exit(1)
+    else:
+        print("  Docker: running")
 
 
 def setup_venv():
