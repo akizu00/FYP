@@ -1,0 +1,8 @@
+pymongo
+openai
+python-dotenv
+requests
+folium
+lxml
+shapely
+pyproj
