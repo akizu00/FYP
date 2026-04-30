@@ -1,8 +1,39 @@
-"""Convert GeoJSON to JSONL for MongoDB import.
+"""
+==========================================================
+convert_jsonl.py - GeoJSON to JSONL Format Converter
+==========================================================
+
+LIFECYCLE STAGE : Setup (ONE-TIME — Step 2 of the data pipeline)
+CALLED BY       : setup.py → download_and_import_pois()
+DEPENDS ON      : data/osm.geojson (output from convert_to_geojson.py)
+
+DESCRIPTION:
+    This script converts a GeoJSON file into JSONL (JSON Lines) format,
+    where each line is a standalone JSON document representing one
+    geographic feature (a building, a bus stop, etc.).
+
+    Why JSONL? MongoDB's bulk import works best when each document is
+    on its own line. Each line becomes one document in the database with:
+      - _id:        A unique identifier (from the OSM feature ID)
+      - geometry:   The geographic shape (point, polygon, etc.)
+      - properties: Metadata like name, amenity type, building type, etc.
+
+    This is a simple format conversion step — no data is added or removed,
+    just restructured for efficient database import.
+
+INPUTS:
+    - data/osm.geojson  (GeoJSON FeatureCollection from previous step)
+
+OUTPUTS:
+    - data/osm.jsonl    (one JSON document per line, ready for MongoDB)
+
+KEY FUNCTIONS:
+    - main() : Reads GeoJSON, writes each feature as a JSONL line
 
 Usage:
     python scripts/convert_jsonl.py <input.geojson> <output.jsonl>
     python scripts/convert_jsonl.py   # defaults: data/osm.geojson -> data/osm.jsonl
+==========================================================
 """
 
 import json

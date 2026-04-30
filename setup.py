@@ -1,17 +1,58 @@
 """
-NTU Semantic Navigation - Automated Setup Script
+==========================================================
+setup.py - Automated First-Time Project Setup
+==========================================================
 
-This script sets up the entire project on a fresh machine:
-  1. Creates a Python virtual environment
-  2. Installs dependencies
-  3. Prompts for OpenAI API key and writes .env
-  4. Starts MongoDB and OSRM via Docker
-  5. Downloads NTU campus OSM data
-  6. Runs the data pipeline (convert -> dedup -> import -> index -> categorize)
+LIFECYCLE STAGE : Setup (ONE-TIME — run this once on a fresh machine)
+CALLED BY       : The developer, manually via `python setup.py`
+DEPENDS ON      : Python 3.8+, Docker Desktop (must be installed),
+                  Internet connection (to download OSM data & Docker images)
 
-Prerequisites:
-  - Python 3.8+
-  - Docker Desktop (running)
+DESCRIPTION:
+    This is the master setup script that prepares everything you need
+    to run the NTU Semantic Navigation system. Think of it as the
+    "installer" — you run it once, and it sets up all the services
+    and data the application needs.
+
+    It does the following, in order:
+      1. Checks that Python and Docker are installed and running
+      2. Creates a Python virtual environment and installs packages
+      3. Asks you for your OpenAI API key and saves it to a .env file
+      4. Starts a MongoDB database inside a Docker container
+      5. Downloads map data for Singapore, extracts the NTU campus area,
+         and starts an OSRM pedestrian routing server in Docker
+      6. Downloads all NTU campus points-of-interest (POIs) from
+         OpenStreetMap and runs the data pipeline to import them
+         into MongoDB (convert -> deduplicate -> import -> index -> categorize)
+      7. Verifies that everything is working correctly
+
+    After this script finishes successfully, you can run the app with:
+        python run.py
+
+INPUTS:
+    - User input (OpenAI API key, optional MongoDB/OSRM URLs)
+    - Internet: downloads OSM data from Geofabrik and Overpass API
+
+OUTPUTS:
+    - .venv/              — Python virtual environment with all dependencies
+    - .env                — Environment config file with API keys and URLs
+    - osrm-data/          — Processed OSRM routing files for NTU campus
+    - data/               — Raw and processed POI data files
+    - Docker containers   — "mongodb-fyp" (database) and "osrm-fyp" (routing)
+    - MongoDB database    — "osm_db.pois" collection with indexed POI data
+
+KEY FUNCTIONS:
+    - check_prerequisites()       : Verifies Python 3.8+ and Docker are available
+    - setup_venv()                : Creates virtual environment and installs pip packages
+    - setup_env()                 : Prompts for OpenAI API key and writes .env config
+    - start_docker_desktop()      : Launches Docker Desktop and waits for it to be ready
+    - start_mongodb()             : Creates/starts MongoDB Docker container on port 27017
+    - setup_osrm()                : Downloads Singapore OSM data, extracts NTU area,
+                                    processes routing files, starts OSRM on port 5000
+    - download_and_import_pois()  : Downloads NTU POIs and runs the full data pipeline
+    - verify()                    : Tests that all components work end-to-end
+    - main()                      : Orchestrates all the above steps in order
+==========================================================
 """
 
 import json
@@ -21,21 +62,26 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-VENV_DIR = ROOT / ".venv"
-ENV_FILE = ROOT / ".env"
-DATA_DIR = ROOT / "data"
-OSRM_DIR = ROOT / "osrm-data"
+# ── Project directory paths ──
+ROOT = Path(__file__).resolve().parent       # The root folder of this project
+VENV_DIR = ROOT / ".venv"                    # Python virtual environment directory
+ENV_FILE = ROOT / ".env"                     # Environment config file (API keys, URLs)
+DATA_DIR = ROOT / "data"                     # Where raw and processed POI data is stored
+OSRM_DIR = ROOT / "osrm-data"               # Where OSRM routing files are stored
 
-# NTU campus bounding box
+# NTU campus bounding box (longitude_min, latitude_min, longitude_max, latitude_max)
+# This defines the rectangular area of the NTU campus on the map
 NTU_BBOX = "103.675,1.335,103.720,1.360"
 
+# ── Platform-specific paths for virtual environment executables ──
 IS_WINDOWS = sys.platform == "win32"
+# On Windows, Python lives in .venv/Scripts/; on Mac/Linux, it's in .venv/bin/
 PYTHON = str(VENV_DIR / ("Scripts" if IS_WINDOWS else "bin") / "python")
 PIP = str(VENV_DIR / ("Scripts" if IS_WINDOWS else "bin") / "pip")
 
 
 def run(cmd, **kwargs):
+    """Run a shell command and return True if it succeeded, False otherwise."""
     print(f"  $ {cmd}")
     result = subprocess.run(cmd, shell=True, **kwargs)
     if result.returncode != 0:
@@ -45,6 +91,7 @@ def run(cmd, **kwargs):
 
 
 def step(msg):
+    """Print a formatted section header to visually separate setup stages."""
     print(f"\n{'='*60}")
     print(f"  {msg}")
     print(f"{'='*60}\n")
@@ -322,7 +369,8 @@ def download_and_import_pois():
                 print("  Skipping data import.")
                 return
 
-    # Download from Overpass API
+    # Download POI data from Overpass API (OpenStreetMap's query service)
+    # The query asks for ALL nodes, ways, and relations within the NTU bounding box
     if not raw_file.exists():
         print("  Downloading NTU campus data from Overpass API...")
         bbox = NTU_BBOX.split(",")
@@ -344,7 +392,8 @@ def download_and_import_pois():
     else:
         print("  Raw OSM data already downloaded.")
 
-    # Run pipeline
+    # Run the 6-step data pipeline: each script transforms the data further
+    # Raw OSM JSON → GeoJSON → JSONL → Deduplicated JSONL → MongoDB → Indexed → Categorized
     print("  Converting OSM -> GeoJSON...")
     run(f'"{PYTHON}" scripts/convert_to_geojson.py "{raw_file}" "{geojson_file}"')
 

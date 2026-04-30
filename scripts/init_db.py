@@ -1,7 +1,39 @@
-"""Create MongoDB geospatial index.
+"""
+==========================================================
+init_db.py - Create Geospatial Database Index
+==========================================================
+
+LIFECYCLE STAGE : Setup (ONE-TIME — Step 5 of the data pipeline)
+CALLED BY       : setup.py → download_and_import_pois()
+DEPENDS ON      : MongoDB server running with POI data already imported
+                  (import_pois.py must have run first)
+
+DESCRIPTION:
+    This script creates a "2dsphere" index on the "geometry" field of the
+    MongoDB POI collection. Without this index, geographic queries like
+    "find the nearest restaurant to this location" would be extremely slow
+    because MongoDB would have to scan every single document.
+
+    A 2dsphere index is a special type of index designed for geographic
+    data on a sphere (the Earth). It enables MongoDB's geospatial query
+    operators like $near (find closest), $geoWithin (find within area),
+    and $geoIntersects (find overlapping shapes).
+
+    This only needs to run once after importing the data. If the index
+    already exists, MongoDB will simply skip creating it again.
+
+INPUTS:
+    - .env file  (MongoDB connection settings)
+
+OUTPUTS:
+    - A "2dsphere" index on the "geometry" field in the "pois" collection
+
+KEY FUNCTIONS:
+    - main() : Connects to MongoDB, creates the 2dsphere index, prints stats
 
 Usage:
     python scripts/init_db.py
+==========================================================
 """
 
 import os
